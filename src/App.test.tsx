@@ -1302,3 +1302,27 @@ describe("Zeitraum drucken", () => {
     expect(screen.queryByRole("dialog", { name: /zeitraum drucken/i })).not.toBeInTheDocument();
   });
 });
+
+describe("Druckansicht Querformat", () => {
+  beforeEach(() => {
+    vi.restoreAllMocks();
+    localStorage.clear();
+  });
+
+  it("shows a Querformat hint on Android only", () => {
+    const store = new LocalDatenbestand();
+    store.save(createRunde({ id: "r1", rundenzeit: "2026-07-05T10:00", schiessleiter: "Leiter", schuetzenNamen: ["Bernd"] }));
+
+    const { unmount } = render(<App />);
+    fireEvent.click(screen.getByRole("button", { name: /bernd/i }));
+    fireEvent.click(screen.getByRole("button", { name: /druckansicht/i }));
+    expect(screen.queryByText(/querformat/i)).not.toBeInTheDocument();
+    unmount();
+
+    vi.spyOn(navigator, "userAgent", "get").mockReturnValue("Mozilla/5.0 (Linux; Android 14; SM-X200) Chrome/131.0");
+    render(<App />);
+    fireEvent.click(screen.getByRole("button", { name: /bernd/i }));
+    fireEvent.click(screen.getByRole("button", { name: /druckansicht/i }));
+    expect(screen.getByText(/querformat wählen/i)).toBeInTheDocument();
+  });
+});

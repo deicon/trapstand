@@ -2218,6 +2218,9 @@ function PrintView({ runden, subtitle, onBack, onExportCsv }: { runden: Runde[];
         {onExportCsv && <button onClick={onExportCsv}>CSV</button>}
         <button onClick={() => window.print()}>Drucken</button>
       </div>
+      {isAndroid() && (
+        <p className="print-hint">Hinweis: Im Android-Druckdialog bei „Ausrichtung“ Querformat wählen, falls dort Hochformat steht.</p>
+      )}
       <h1>Druckansicht</h1>
       {subtitle && <p className="print-subtitle">{subtitle}</p>}
       {runden.map((runde) => (
@@ -2306,6 +2309,10 @@ function PrintZusammenfassung({ runde }: { runde: Runde }) {
       </tbody>
     </table>
   );
+}
+
+function isAndroid(): boolean {
+  return /android/i.test(navigator.userAgent);
 }
 
 async function downloadOrShare(filename: string, content: string, type: string) {

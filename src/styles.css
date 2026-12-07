@@ -963,12 +963,22 @@ th:first-child {
   }
 }
 
-@media print {
-  @page {
-    size: A4 landscape;
-    margin: 8mm;
-  }
+/* Querformat als Vorgabe. Steht ausserhalb von @media print, weil manche
+   Android-Druckdialoge ein verschachteltes @page nicht auswerten. */
+@page {
+  size: A4 landscape;
+  margin: 8mm;
+}
 
+.print-hint {
+  background: #fff7d6;
+  border: 1px solid #e3c75a;
+  border-radius: 6px;
+  margin: 0.75rem 0;
+  padding: 0.5rem 0.75rem;
+}
+
+@media print {
   html,
   body {
     background: #ffffff;
@@ -1013,6 +1023,31 @@ th:first-child {
   .summary-table {
     font-size: 10px;
     max-width: none;
+  }
+
+  .print-hint {
+    display: none;
+  }
+}
+
+/* Falls der Druckdialog trotzdem Hochformat nimmt: nichts abschneiden. */
+@media print and (orientation: portrait) {
+  .print-view p {
+    overflow-wrap: anywhere;
+  }
+
+  .print-view table {
+    font-size: 5.5px;
+  }
+
+  .print-view th,
+  .print-view td {
+    overflow-wrap: anywhere;
+    padding: 0.8mm 0.4mm;
+  }
+
+  .print-view th:first-child {
+    width: 18mm;
   }
 }
 
