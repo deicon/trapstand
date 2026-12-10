@@ -27,7 +27,7 @@ import { publishLiveRound, restoreFromCloud, syncNow, triggerSyncIfNeeded } from
 import { LocalDatenbestand } from "./storage/datenbestand";
 import "./styles.css";
 
-type View = "list" | "editor" | "start-confirm" | "capture" | "print" | "day-print" | "range-print" | "schuetzen" | "rangliste" | "papierkorb";
+type View = "list" | "editor" | "start-confirm" | "capture" | "print" | "day-print" | "range-print" | "schuetzen" | "schiessaufsicht" | "rangliste" | "papierkorb";
 type PrintMode = "einzelergebnisse" | "zusammenfassung";
 type PrintRange = { start: string; end: string };
 type CaptureCursor = { schuetzeId: string; taube: number };
@@ -38,6 +38,7 @@ export function App() {
   const [runden, setRunden] = useState<Runde[]>(() => store.list());
   const [geloeschteRunden, setGeloeschteRunden] = useState<Runde[]>(() => store.listGeloescht());
   const [schuetzen, setSchuetzen] = useState<GespeicherterSchuetze[]>(() => store.listSchuetzen());
+  const [schiessaufsicht, setSchiessaufsicht] = useState<GespeicherterSchuetze[]>(() => store.listSchiessaufsicht());
   const [editorRecentSchuetzen, setEditorRecentSchuetzen] = useState<GespeicherterSchuetze[]>([]);
   const [preise, setPreise] = useState<RundenPreise>(() => store.getPreise());
   const [activeId, setActiveId] = useState<string | null>(null);
@@ -129,6 +130,7 @@ export function App() {
     setRunden(store.list());
     setGeloeschteRunden(store.listGeloescht());
     setSchuetzen(store.listSchuetzen());
+    setSchiessaufsicht(store.listSchiessaufsicht());
     setPreise(store.getPreise());
   }
 
@@ -140,7 +142,7 @@ export function App() {
 
   function createNewRunde() {
     const runde = createEntwurf(undefined, undefined, preise);
-    const defaultSchiessleiter = getDefaultSchiessleiterForDay(runden, dayKey(runde));
+    const defaultSchiessleiter = getDefaultSchiessleiterForDay(runden, schiessaufsicht, dayKey(runde));
     const nextRunde = defaultSchiessleiter ? { ...runde, schiessleiter: defaultSchiessleiter } : runde;
     setEditorRecentSchuetzen(store.listRecentSchuetzen(20));
     store.save(nextRunde);
@@ -242,6 +244,11 @@ export function App() {
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "Aktualisierung fehlgeschlagen.");
     }
+  }
+
+  function updateSchiessaufsicht(schuetzeId: string, aktiv: boolean) {
+    store.setSchiessaufsicht(schuetzeId, aktiv);
+    refreshRunden();
   }
 
   function updateGlobalSchuetzeGaststatus(id: string, gaststatus: boolean) {
@@ -356,6 +363,16 @@ export function App() {
                   onClick={() => {
                     setShowMainSettings(false);
                     setActiveId(null);
+                    setView("schiessaufsicht");
+                  }}
+                >
+                  Schießaufsicht
+                </button>
+                <button
+                  role="menuitem"
+                  onClick={() => {
+                    setShowMainSettings(false);
+                    setActiveId(null);
                     setView("papierkorb");
                   }}
                 >
@@ -429,6 +446,13 @@ export function App() {
           onUpdate={updateGlobalSchuetze}
           onToggleGast={updateGlobalSchuetzeGaststatus}
         />
+      ) : view === "schiessaufsicht" ? (
+        <SchiessaufsichtView
+          schuetzen={schuetzen}
+          schiessaufsicht={schiessaufsicht}
+          onBack={() => setView("list")}
+          onChange={updateSchiessaufsicht}
+        />
       ) : view === "rangliste" ? (
         <RanglisteView
           runden={runden}
@@ -447,6 +471,7 @@ export function App() {
           <RundenEditor
             runden={runden}
             schuetzen={schuetzen}
+            schiessaufsicht={schiessaufsicht}
             recentSchuetzen={editorRecentSchuetzen}
             runde={activeRunde}
             onBack={() => {
@@ -756,6 +781,78 @@ function RundenListItem({ runde, onOpen, onSoftDelete }: RundenListItemProps) {
       </button>
       <button className="danger" onClick={() => onSoftDelete(runde.id)}>Loeschen</button>
     </li>
+  );
+}
+
+function SchiessaufsichtView({
+  schuetzen,
+  schiessaufsicht,
+  onBack,
+  onChange
+}: {
+  schuetzen: GespeicherterSchuetze[];
+  schiessaufsicht: GespeicherterSchuetze[];
+  onBack: () => void;
+  onChange: (schuetzeId: string, aktiv: boolean) => void;
+}) {
+  const [auswahl, setAuswahl] = useState("");
+  const aufsichtIds = new Set(schiessaufsicht.map((schuetze) => schuetze.id));
+  const verfuegbar = schuetzen
+    .filter((schuetze) => !aufsichtIds.has(schuetze.id))
+    .sort((a, b) => a.name.localeCompare(b.name));
+
+  function hinzufuegen() {
+    if (!auswahl) {
+      return;
+    }
+    onChange(auswahl, true);
+    setAuswahl("");
+  }
+
+  return (
+    <section className="panel">
+      <div className="section-header">
+        <h2>Schießaufsicht</h2>
+        <button onClick={onBack}>Zurück zur Liste</button>
+      </div>
+      <p className="field-hint">
+        Schützen, die als Schießaufsicht im Runden-Editor zur Auswahl stehen. Neue Personen zuerst unter Einstellungen → Schützen anlegen.
+      </p>
+      <div className="list-filters">
+        <label>
+          Schütze als Schießaufsicht
+          <select value={auswahl} onChange={(event) => setAuswahl(event.target.value)}>
+            <option value="">Bitte auswählen</option>
+            {verfuegbar.map((schuetze) => (
+              <option key={schuetze.id} value={schuetze.id}>
+                {schuetze.name}
+              </option>
+            ))}
+          </select>
+        </label>
+        <button disabled={!auswahl} onClick={hinzufuegen}>Hinzufügen</button>
+      </div>
+      {schiessaufsicht.length === 0 ? (
+        <p className="empty-state">Noch keine Schießaufsicht angelegt.</p>
+      ) : (
+        <ul className="person-list" aria-label="Schießaufsicht-Liste">
+          {schiessaufsicht.map((schuetze) => (
+            <li key={schuetze.id} className="person-row">
+              <span>{schuetze.name}</span>
+              <div className="person-actions">
+                <button
+                  className="danger compact-button shooter-remove"
+                  aria-label={`${schuetze.name} aus Schießaufsicht entfernen`}
+                  onClick={() => onChange(schuetze.id, false)}
+                >
+                  ×
+                </button>
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
   );
 }
 
@@ -1347,6 +1444,7 @@ function sumRundengeld(runden: Runde[]): { mitgliederCent: number; gaesteCent: n
 interface RundenEditorProps {
   runden: Runde[];
   schuetzen: GespeicherterSchuetze[];
+  schiessaufsicht: GespeicherterSchuetze[];
   recentSchuetzen: GespeicherterSchuetze[];
   runde: Runde;
   onBack: () => void;
@@ -1356,17 +1454,38 @@ interface RundenEditorProps {
   onMessage: (message: string) => void;
 }
 
-function RundenEditor({ runden, schuetzen, recentSchuetzen, runde, onBack, onPrint, onStart, onChange, onMessage }: RundenEditorProps) {
+function RundenEditor({ runden, schuetzen, schiessaufsicht, recentSchuetzen, runde, onBack, onPrint, onStart, onChange, onMessage }: RundenEditorProps) {
   const rotteLocked = hasRundeneintraege(runde);
   const ergebnisseLocked = runde.gesperrt === true;
   const [validationMessage, setValidationMessage] = useState("");
   const knownShooters = getKnownShooters(schuetzen, runden);
-  const knownSchiessleiter = getKnownSchiessleiter(runden, runde);
+  const aktuellerSchiessleiter = runde.schiessleiter.trim();
+  const schiessleiterNichtInListe =
+    aktuellerSchiessleiter.length > 0 &&
+    !schiessaufsicht.some((eintrag) => eintrag.name.trim().toLocaleLowerCase() === aktuellerSchiessleiter.toLocaleLowerCase());
   const currentShooterNames = new Set(runde.rotte.map((schuetze) => schuetze.name.trim()).filter(Boolean));
 
+  function schiessleiterFehler(aktion: string): string {
+    if (runde.schiessleiter.trim().length === 0) {
+      return `Schießaufsicht muss gesetzt sein, bevor die Runde ${aktion} wird.`;
+    }
+    return "";
+  }
+
+  function setSchiessleiter(name: string) {
+    setValidationMessage("");
+    let nextRunde = { ...runde, schiessleiter: name };
+    const normalized = name.trim().toLocaleLowerCase();
+    if (normalized && runde.rotte.some((schuetze) => schuetze.name.trim().toLocaleLowerCase() === normalized)) {
+      nextRunde = ensureSchiessleiterFreirunde(nextRunde, runden);
+    }
+    onChange(nextRunde);
+  }
+
   function toggleGesperrt() {
-    if (!ergebnisseLocked && runde.schiessleiter.trim().length === 0) {
-      setValidationMessage("Schießleiter muss gesetzt sein, bevor die Runde gesperrt wird.");
+    const fehler = ergebnisseLocked ? "" : schiessleiterFehler("gesperrt");
+    if (fehler) {
+      setValidationMessage(fehler);
       return;
     }
     setValidationMessage("");
@@ -1378,8 +1497,9 @@ function RundenEditor({ runden, schuetzen, recentSchuetzen, runde, onBack, onPri
   }
 
   function startRunde() {
-    if (runde.schiessleiter.trim().length === 0) {
-      setValidationMessage("Schießleiter muss gesetzt sein, bevor die Runde gestartet wird.");
+    const fehler = schiessleiterFehler("gestartet");
+    if (fehler) {
+      setValidationMessage(fehler);
       return;
     }
 
@@ -1473,42 +1593,27 @@ function RundenEditor({ runden, schuetzen, recentSchuetzen, runde, onBack, onPri
           />
         </label>
         <label>
-          Schießleiter
-          <div className="name-entry">
-            <input
-              list="known-schiessleiter"
-              value={runde.schiessleiter}
-              aria-invalid={validationMessage ? "true" : undefined}
-              className={validationMessage ? "input-error" : undefined}
-              disabled={ergebnisseLocked}
-              onChange={(event) => {
-                setValidationMessage("");
-                onChange({ ...runde, schiessleiter: event.target.value });
-              }}
-            />
-            <datalist id="known-schiessleiter">
-              {knownSchiessleiter.map((name) => (
-                <option key={name} value={name} />
-              ))}
-            </datalist>
-            {!ergebnisseLocked && getVisibleSchiessleiterSuggestions(knownSchiessleiter, runde.schiessleiter).length > 0 && (
-              <div className="name-suggestions" aria-label="Vorschlaege Standaufsicht">
-                {getVisibleSchiessleiterSuggestions(knownSchiessleiter, runde.schiessleiter).map((name) => (
-                  <button
-                    key={name}
-                    type="button"
-                    className="suggestion-button"
-                    onClick={() => {
-                      setValidationMessage("");
-                      onChange({ ...runde, schiessleiter: name });
-                    }}
-                  >
-                    {name}
-                  </button>
-                ))}
-              </div>
+          Schießaufsicht
+          <select
+            value={runde.schiessleiter}
+            aria-invalid={validationMessage ? "true" : undefined}
+            className={validationMessage ? "input-error" : undefined}
+            disabled={ergebnisseLocked}
+            onChange={(event) => setSchiessleiter(event.target.value)}
+          >
+            <option value="">Bitte auswählen</option>
+            {schiessleiterNichtInListe && (
+              <option value={runde.schiessleiter}>{runde.schiessleiter} (nicht in Liste)</option>
             )}
-          </div>
+            {schiessaufsicht.map((eintrag) => (
+              <option key={eintrag.id} value={eintrag.name}>
+                {eintrag.name}
+              </option>
+            ))}
+          </select>
+          {schiessaufsicht.length === 0 && (
+            <span className="field-hint">Noch keine Schießaufsicht angelegt: Einstellungen → Schießaufsicht.</span>
+          )}
         </label>
       </div>
 
@@ -1680,26 +1785,15 @@ function getKnownShooters(schuetzen: GespeicherterSchuetze[], runden: Runde[]): 
     .sort((a, b) => a.name.localeCompare(b.name));
 }
 
-function getKnownSchiessleiter(runden: Runde[], activeRunde: Runde): string[] {
-  const names = new Set<string>();
-
-  for (const runde of runden) {
-    if (runde.id === activeRunde.id) {
-      continue;
-    }
-
-    const name = runde.schiessleiter.trim();
-    if (name) {
-      names.add(name);
-    }
-  }
-
-  return Array.from(names).sort((a, b) => a.localeCompare(b));
-}
-
-function getDefaultSchiessleiterForDay(runden: Runde[], day: string): string {
+// Vorbelegt wird nur, wer in der Schiessaufsicht-Liste steht; alte Freitext-
+// Eintraege (z. B. nur ein Nachname) wuerden sonst endlos weitergereicht.
+function getDefaultSchiessleiterForDay(alleRunden: Runde[], schiessaufsicht: GespeicherterSchuetze[], day: string): string {
+  const namen = new Map(schiessaufsicht.map((eintrag) => [eintrag.name.trim().toLocaleLowerCase(), eintrag.name]));
+  const runden = alleRunden
+    .filter((runde) => namen.has(runde.schiessleiter.trim().toLocaleLowerCase()))
+    .map((runde) => ({ ...runde, schiessleiter: namen.get(runde.schiessleiter.trim().toLocaleLowerCase()) ?? runde.schiessleiter }));
   const firstRunde = [...runden]
-    .filter((runde) => dayKey(runde) === day && runde.schiessleiter.trim().length > 0)
+    .filter((runde) => dayKey(runde) === day)
     .sort((a, b) => a.rundenzeit.localeCompare(b.rundenzeit))[0];
 
   if (firstRunde) {
@@ -1718,11 +1812,6 @@ function getDefaultSchiessleiterForDay(runden: Runde[], day: string): string {
   return [...runden]
     .filter((runde) => dayKey(runde) === fallbackDay && runde.schiessleiter.trim().length > 0)
     .sort((a, b) => a.rundenzeit.localeCompare(b.rundenzeit))[0]?.schiessleiter.trim() ?? "";
-}
-
-function getVisibleSchiessleiterSuggestions(knownSchiessleiter: string[], currentValue: string): string[] {
-  const query = currentValue.trim().toLocaleLowerCase();
-  return knownSchiessleiter.filter((name) => name !== currentValue.trim() && (!query || name.toLocaleLowerCase().includes(query)));
 }
 
 interface DayPaymentDialogProps {

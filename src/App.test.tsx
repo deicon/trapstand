@@ -10,10 +10,34 @@ vi.mock("./pwa/refresh", () => ({
   refreshPwa: vi.fn(() => Promise.resolve())
 }));
 
+const AUFSICHT = "Max Leiter";
+
+// Legt die Namen als Schuetzen und Schiessaufsicht an (zusaetzlich zu dem,
+// was der Test bereits in localStorage geschrieben hat) und rendert die App.
+function renderApp(aufsicht: string[] = [AUFSICHT]) {
+  const store = new LocalDatenbestand();
+  const bestand = store.export();
+  const schuetzen = [...(bestand.schuetzen ?? [])];
+  const schiessaufsicht = [...(bestand.schiessaufsicht ?? [])];
+  for (const name of aufsicht) {
+    let schuetze = schuetzen.find((entry) => entry.name.toLocaleLowerCase() === name.toLocaleLowerCase());
+    if (!schuetze) {
+      schuetze = { id: `schuetze:${encodeURIComponent(name.toLocaleLowerCase())}`, name, gaststatus: false, zuletztVerwendet: "2000-01-01T00:00" };
+      schuetzen.push(schuetze);
+    }
+    schiessaufsicht.push({ schuetzeId: schuetze.id, aktiv: true, geaendert: "2000-01-01T00:00" });
+  }
+  const raw = localStorage.getItem("trapstand:datenbestand");
+  const hattePreise = raw !== null && (JSON.parse(raw) as { preise?: unknown }).preise !== undefined;
+  const { preise, ...rest } = bestand;
+  store.replaceSynced({ ...rest, ...(hattePreise ? { preise } : {}), schuetzen, schiessaufsicht });
+  return render(<App />);
+}
+
 async function startRunde(user: ReturnType<typeof userEvent.setup>) {
-  const schiessleiterInput = screen.queryByLabelText(/schie(?:ß|ss)leiter/i);
-  if (schiessleiterInput instanceof HTMLInputElement && schiessleiterInput.value.trim().length === 0) {
-    await user.type(schiessleiterInput, "Leiter");
+  const schiessleiterInput = screen.queryByLabelText(/^schie(?:ß|ss)aufsicht/i);
+  if (schiessleiterInput instanceof HTMLSelectElement && schiessleiterInput.value.trim().length === 0) {
+    await user.selectOptions(schiessleiterInput, AUFSICHT);
   }
 
   await user.click(screen.getByRole("button", { name: /runde starten/i }));
@@ -22,7 +46,7 @@ async function startRunde(user: ReturnType<typeof userEvent.setup>) {
 
 async function createBerndRunde(user: ReturnType<typeof userEvent.setup>) {
   await user.click(screen.getByRole("button", { name: /neue runde/i }));
-  await user.type(screen.getByLabelText(/schie(?:ß|ss)leiter/i), "Leiter");
+  await user.selectOptions(screen.getByLabelText(/^schie(?:ß|ss)aufsicht/i), AUFSICHT);
   await user.clear(screen.getByLabelText(/name schuetze 1/i));
   await user.type(screen.getByLabelText(/name schuetze 1/i), "Bernd");
   await startRunde(user);
@@ -46,14 +70,13 @@ describe("Trapstand app", () => {
 
   it("creates a Runde, autosaves fields, records Taubenstatus and shows Ergebnis", async () => {
     const user = userEvent.setup();
-    render(<App />);
+    renderApp();
 
     expect(screen.getByRole("heading", { name: /trapstand, bad camberg/i })).toBeInTheDocument();
     expect(screen.getByRole("img", { name: /schützenverein bad camberg/i })).toHaveAttribute("src", "/trapstand/bad-camberg-logo.jpg");
 
     await user.click(screen.getByRole("button", { name: /neue runde/i }));
-    await user.clear(screen.getByLabelText(/schie(?:ß|ss)leiter/i));
-    await user.type(screen.getByLabelText(/schie(?:ß|ss)leiter/i), "Dieter");
+    await user.selectOptions(screen.getByLabelText(/^schie(?:ß|ss)aufsicht/i), AUFSICHT);
     await user.clear(screen.getByLabelText(/name schuetze 1/i));
     await user.type(screen.getByLabelText(/name schuetze 1/i), "Anna");
     await user.click(screen.getByRole("checkbox", { name: /anna ist gast/i }));
@@ -90,7 +113,7 @@ describe("Trapstand app", () => {
     expect(screen.queryByText(/entwurf/i)).not.toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: /anna/i }));
-    expect(screen.getByLabelText(/schie(?:ß|ss)leiter/i)).toHaveValue("Dieter");
+    expect(screen.getByLabelText(/^schie(?:ß|ss)aufsicht/i)).toHaveValue(AUFSICHT);
     expect(screen.getByLabelText(/name schuetze 1/i)).toHaveValue("Anna");
     expect(screen.getByRole("checkbox", { name: /anna ist gast/i })).toBeChecked();
     expect(screen.getByRole("checkbox", { name: /anna hat bezahlt/i })).toBeChecked();
@@ -102,7 +125,7 @@ describe("Trapstand app", () => {
       ok: true,
       json: () => Promise.resolve({ preise: { mitgliedCent: 600, gastCent: 900 } })
     } as Response);
-    render(<App />);
+    renderApp();
 
     await waitFor(() => expect(screen.getByText(/preise: mitglied 6,00/i)).toBeInTheDocument());
     expect(screen.queryByLabelText(/^mitglied$/i)).not.toBeInTheDocument();
@@ -127,7 +150,7 @@ describe("Trapstand app", () => {
 
   it("keeps secondary actions in the Einstellungen menu", async () => {
     const user = userEvent.setup();
-    render(<App />);
+    renderApp();
 
     expect(screen.getByRole("button", { name: /neue runde/i })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /rangliste/i })).toBeInTheDocument();
@@ -150,7 +173,7 @@ describe("Trapstand app", () => {
 
   it("shows only the scoring table while a Runde is running", async () => {
     const user = userEvent.setup();
-    render(<App />);
+    renderApp();
 
     await user.click(screen.getByRole("button", { name: /neue runde/i }));
     await user.clear(screen.getByLabelText(/name schuetze 1/i));
@@ -161,7 +184,7 @@ describe("Trapstand app", () => {
     await startRunde(user);
 
     expect(screen.getByRole("button", { name: /runde beenden/i })).toBeInTheDocument();
-    expect(screen.queryByLabelText(/schie(?:ß|ss)leiter/i)).not.toBeInTheDocument();
+    expect(screen.queryByLabelText(/^schie(?:ß|ss)aufsicht/i)).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /schuetze hinzufuegen/i })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /^entfernen$/i })).not.toBeInTheDocument();
     expect(screen.getByRole("row", { name: /anna/i })).toHaveStyle({ height: "16.6667%" });
@@ -171,10 +194,10 @@ describe("Trapstand app", () => {
 
   it("requires confirmation before starting a Runde and can cancel back to Schuetzenerfassung", async () => {
     const user = userEvent.setup();
-    render(<App />);
+    renderApp();
 
     await user.click(screen.getByRole("button", { name: /neue runde/i }));
-    await user.type(screen.getByLabelText(/schie(?:ß|ss)leiter/i), "Leiter");
+    await user.selectOptions(screen.getByLabelText(/^schie(?:ß|ss)aufsicht/i), AUFSICHT);
     await user.click(screen.getByRole("button", { name: /runde starten/i }));
 
     expect(screen.getByRole("dialog")).toHaveTextContent(/sind alle schuetzen bereit/i);
@@ -182,7 +205,7 @@ describe("Trapstand app", () => {
 
     await user.click(screen.getByRole("button", { name: /abbrechen/i }));
 
-    expect(screen.getByLabelText(/schie(?:ß|ss)leiter/i)).toBeInTheDocument();
+    expect(screen.getByLabelText(/^schie(?:ß|ss)aufsicht/i)).toBeInTheDocument();
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
 
     await startRunde(user);
@@ -191,17 +214,17 @@ describe("Trapstand app", () => {
 
   it("does not start a Runde without Schiessleiter", async () => {
     const user = userEvent.setup();
-    render(<App />);
+    renderApp();
 
     await user.click(screen.getByRole("button", { name: /neue runde/i }));
     await user.click(screen.getByRole("button", { name: /runde starten/i }));
 
-    expect(screen.getByRole("alert")).toHaveTextContent(/schie(?:ß|ss)leiter muss gesetzt sein/i);
-    expect(screen.getByLabelText(/schie(?:ß|ss)leiter/i)).toHaveAttribute("aria-invalid", "true");
+    expect(screen.getByRole("alert")).toHaveTextContent(/schie(?:ß|ss)aufsicht muss gesetzt sein/i);
+    expect(screen.getByLabelText(/^schie(?:ß|ss)aufsicht/i)).toHaveAttribute("aria-invalid", "true");
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     expect(screen.queryByRole("table", { name: /rundenerfassung/i })).not.toBeInTheDocument();
 
-    await user.type(screen.getByLabelText(/schie(?:ß|ss)leiter/i), "Leiter");
+    await user.selectOptions(screen.getByLabelText(/^schie(?:ß|ss)aufsicht/i), AUFSICHT);
     await startRunde(user);
     expect(screen.getByRole("table", { name: /rundenerfassung/i })).toBeInTheDocument();
   });
@@ -222,7 +245,7 @@ describe("Trapstand app", () => {
       schuetzenNamen: ["Claudia"]
     });
     localStorage.setItem("trapstand:datenbestand", JSON.stringify({ runden: [previous, otherDay] }));
-    render(<App />);
+    renderApp();
 
     await user.click(screen.getByRole("button", { name: /neue runde/i }));
     await user.clear(screen.getByLabelText(/name schuetze 1/i));
@@ -255,7 +278,7 @@ describe("Trapstand app", () => {
       schuetzenNamen: ["Anna", "Bernd"]
     });
     localStorage.setItem("trapstand:datenbestand", JSON.stringify({ runden: [previous] }));
-    render(<App />);
+    renderApp();
 
     await user.click(screen.getByRole("button", { name: /neue runde/i }));
 
@@ -276,7 +299,7 @@ describe("Trapstand app", () => {
       schuetzenNamen: ["Anna"]
     });
     localStorage.setItem("trapstand:datenbestand", JSON.stringify({ runden: [previous] }));
-    render(<App />);
+    renderApp();
 
     await user.click(screen.getByRole("button", { name: /neue runde/i }));
     await user.type(screen.getByLabelText(/name schuetze 1/i), "Peter");
@@ -299,7 +322,7 @@ describe("Trapstand app", () => {
       schuetzenNamen: ["Anna", "Bernd"]
     });
     localStorage.setItem("trapstand:datenbestand", JSON.stringify({ runden: [previous] }));
-    render(<App />);
+    renderApp();
 
     await user.click(screen.getByRole("button", { name: /^einstellungen$/i }));
     await user.click(screen.getByRole("menuitem", { name: /^schützen$/i }));
@@ -334,7 +357,7 @@ describe("Trapstand app", () => {
       schuetzenNamen: ["Anna"]
     });
     localStorage.setItem("trapstand:datenbestand", JSON.stringify({ runden: [previous] }));
-    render(<App />);
+    renderApp();
 
     await user.click(screen.getByRole("button", { name: /^einstellungen$/i }));
     await user.click(screen.getByRole("menuitem", { name: /^schützen$/i }));
@@ -356,7 +379,7 @@ describe("Trapstand app", () => {
 
   it("removes a shooter from a running round after confirmation", async () => {
     const user = userEvent.setup();
-    render(<App />);
+    renderApp();
 
     await user.click(screen.getByRole("button", { name: /neue runde/i }));
     await user.clear(screen.getByLabelText(/name schuetze 1/i));
@@ -399,7 +422,7 @@ describe("Trapstand app", () => {
     anna20.rotte[0].tauben = anna20.rotte[0].tauben.map((taube, index) => ({ ...taube, status: index < 20 ? "getroffen" : "verfehlt" }));
     anna20.rotte[1].tauben = anna20.rotte[1].tauben.map((taube, index) => ({ ...taube, status: index < 23 ? "getroffen" : "verfehlt" }));
     localStorage.setItem("trapstand:datenbestand", JSON.stringify({ runden: [anna25, anna20] }));
-    render(<App />);
+    renderApp([]);
 
     await userEvent.click(screen.getByRole("button", { name: /rangliste/i }));
 
@@ -439,7 +462,7 @@ describe("Trapstand app", () => {
     second.rotte[0].tauben = second.rotte[0].tauben.map((taube, index) => ({ ...taube, status: index < 24 ? "getroffen" : "verfehlt" }));
     second.rotte[1].tauben = second.rotte[1].tauben.map((taube, index) => ({ ...taube, status: index < 16 ? "getroffen" : "verfehlt" }));
     localStorage.setItem("trapstand:datenbestand", JSON.stringify({ runden: [second, first] }));
-    render(<App />);
+    renderApp();
 
     await userEvent.click(screen.getByRole("button", { name: /rangliste/i }));
 
@@ -454,7 +477,7 @@ describe("Trapstand app", () => {
 
   it("shows a just recorded Runde in the Schuetzen rankings", async () => {
     const user = userEvent.setup();
-    render(<App />);
+    renderApp();
 
     await user.click(screen.getByRole("button", { name: /neue runde/i }));
     await user.type(screen.getByLabelText(/name schuetze 1/i), "Dieter");
@@ -471,41 +494,43 @@ describe("Trapstand app", () => {
     expect(within(averageRanking).getByRole("row", { name: /dieter/i })).toHaveTextContent("1,0");
   });
 
-  it("suggests known Schiessleiter globally", async () => {
+  it("offers only the Schiessaufsicht-Liste for selection", async () => {
     const user = userEvent.setup();
-    localStorage.setItem(
-      "trapstand:datenbestand",
-      JSON.stringify({
-        runden: [
-          createRunde({
-            id: "heute",
-            rundenzeit: "2026-05-31T11:00",
-            schiessleiter: "Dieter",
-            schuetzenNamen: ["Anna"]
-          }),
-          createRunde({
-            id: "anderer-tag",
-            rundenzeit: "2026-05-30T11:00",
-            schiessleiter: "Stefan",
-            schuetzenNamen: ["Bernd"]
-          })
-        ]
-      })
-    );
-    render(<App />);
-
-    expect(screen.getByText(/schützenstand/i)).toBeInTheDocument();
+    renderApp(["Stefan Beispiel", "Dieter Muster"]);
 
     await user.click(screen.getByRole("button", { name: /neue runde/i }));
 
-    const schiessleiterInput = screen.getByLabelText(/schie(?:ß|ss)leiter/i);
-    const listId = schiessleiterInput.getAttribute("list");
-    const suggestions = Array.from(document.querySelectorAll(`#${listId} option`)).map((option) => option.getAttribute("value"));
-    expect(suggestions).toEqual(["Dieter", "Stefan"]);
+    const select = screen.getByLabelText(/^schie(?:ß|ss)aufsicht/i);
+    const optionen = within(select).getAllByRole("option").map((option) => option.textContent);
+    expect(optionen).toEqual(["Bitte auswählen", "Dieter Muster", "Stefan Beispiel"]);
 
-    await user.clear(schiessleiterInput);
-    await user.click(screen.getByRole("button", { name: /^stefan$/i }));
-    expect(schiessleiterInput).toHaveValue("Stefan");
+    await user.selectOptions(select, "Stefan Beispiel");
+    expect(select).toHaveValue("Stefan Beispiel");
+  });
+
+  it("manages the Schiessaufsicht-Liste from the Schuetzen", async () => {
+    const user = userEvent.setup();
+    new LocalDatenbestand().saveSchuetze("Klaus Zühlsdorf");
+    renderApp([]);
+
+    await user.click(screen.getByRole("button", { name: /^einstellungen$/i }));
+    await user.click(screen.getByRole("menuitem", { name: /^schießaufsicht$/i }));
+    expect(screen.getByText(/noch keine schießaufsicht angelegt/i)).toBeInTheDocument();
+
+    await user.selectOptions(screen.getByLabelText(/schütze als schießaufsicht/i), "Klaus Zühlsdorf");
+    await user.click(screen.getByRole("button", { name: /^hinzufügen$/i }));
+    expect(within(screen.getByRole("list", { name: /schießaufsicht-liste/i })).getByText("Klaus Zühlsdorf")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: /zurück zur liste/i }));
+    await user.click(screen.getByRole("button", { name: /neue runde/i }));
+    await user.selectOptions(screen.getByLabelText(/^schie(?:ß|ss)aufsicht/i), "Klaus Zühlsdorf");
+    expect(screen.getByLabelText(/^schie(?:ß|ss)aufsicht/i)).toHaveValue("Klaus Zühlsdorf");
+
+    await user.click(screen.getByRole("button", { name: /zurueck zur liste/i }));
+    await user.click(screen.getByRole("button", { name: /^einstellungen$/i }));
+    await user.click(screen.getByRole("menuitem", { name: /^schießaufsicht$/i }));
+    await user.click(screen.getByRole("button", { name: /klaus zühlsdorf aus schießaufsicht entfernen/i }));
+    expect(screen.getByText(/noch keine schießaufsicht angelegt/i)).toBeInTheDocument();
   });
 
   it("prefills the Schiessleiter from the first Runde of the same day", async () => {
@@ -517,34 +542,81 @@ describe("Trapstand app", () => {
           createRunde({
             id: "zweite",
             rundenzeit: "2026-05-31T19:00",
-            schiessleiter: "Stefan",
+            schiessleiter: "Stefan Beispiel",
             schuetzenNamen: ["Anna"]
           }),
           createRunde({
             id: "erste",
             rundenzeit: "2026-05-31T18:00",
-            schiessleiter: "Dieter",
+            schiessleiter: "Dieter Muster",
             schuetzenNamen: ["Bernd"]
           }),
           createRunde({
             id: "anderer-tag",
             rundenzeit: "2026-05-30T18:00",
-            schiessleiter: "Udo",
+            schiessleiter: "Udo Alt",
             schuetzenNamen: ["Claudia"]
           })
         ]
       })
     );
-    render(<App />);
+    renderApp(["Stefan Beispiel", "Dieter Muster", "Udo Alt"]);
 
     await user.click(screen.getByRole("button", { name: /neue runde/i }));
 
-    expect(screen.getByLabelText(/schie(?:ß|ss)leiter/i)).toHaveValue("Dieter");
+    expect(screen.getByLabelText(/^schie(?:ß|ss)aufsicht/i)).toHaveValue("Dieter Muster");
+  });
+
+  it("does not prefill a Schiessleiter that is not in the Schiessaufsicht-Liste", async () => {
+    const user = userEvent.setup();
+    localStorage.setItem(
+      "trapstand:datenbestand",
+      JSON.stringify({
+        runden: [
+          createRunde({
+            id: "alt",
+            rundenzeit: "2026-05-30T18:00",
+            schiessleiter: "Zühlsdorf",
+            schuetzenNamen: ["Claudia"]
+          })
+        ]
+      })
+    );
+    renderApp();
+
+    await user.click(screen.getByRole("button", { name: /neue runde/i }));
+
+    const select = screen.getByLabelText(/^schie(?:ß|ss)aufsicht/i);
+    expect(select).toHaveValue("");
+    expect(within(select).queryByRole("option", { name: /zühlsdorf/i })).not.toBeInTheDocument();
+  });
+
+  it("keeps an old Schiessleiter that is not in the list visible on existing Runden", async () => {
+    const user = userEvent.setup();
+    localStorage.setItem(
+      "trapstand:datenbestand",
+      JSON.stringify({
+        runden: [
+          createRunde({
+            id: "alt",
+            rundenzeit: "2026-05-30T18:00",
+            schiessleiter: "Zühlsdorf",
+            schuetzenNamen: ["Claudia"]
+          })
+        ]
+      })
+    );
+    renderApp();
+
+    await user.click(screen.getByRole("button", { name: /claudia/i }));
+
+    expect(screen.getByLabelText(/^schie(?:ß|ss)aufsicht/i)).toHaveValue("Zühlsdorf");
+    expect(screen.getByRole("option", { name: /zühlsdorf \(nicht in liste\)/i })).toBeInTheDocument();
   });
 
   it("records the active shooter with large Treffer and Gefehlt buttons", async () => {
     const user = userEvent.setup();
-    render(<App />);
+    renderApp();
 
     await user.click(screen.getByRole("button", { name: /neue runde/i }));
     await user.clear(screen.getByLabelText(/name schuetze 1/i));
@@ -572,12 +644,12 @@ describe("Trapstand app", () => {
     const runde = createRunde({
       id: "fast-fertig",
       rundenzeit: "2026-05-31T13:15",
-      schiessleiter: "Leiter",
+      schiessleiter: "Max Leiter",
       schuetzenNamen: ["Anna"]
     });
     runde.rotte[0].tauben = runde.rotte[0].tauben.map((taube) => (taube.nummer < 25 ? { ...taube, status: "getroffen" } : taube));
     localStorage.setItem("trapstand:datenbestand", JSON.stringify({ runden: [runde] }));
-    render(<App />);
+    renderApp();
 
     await user.click(screen.getByRole("button", { name: /anna/i }));
     await startRunde(user);
@@ -605,7 +677,7 @@ describe("Trapstand app", () => {
 
   it("offers PWA refresh only from the list view", async () => {
     const user = userEvent.setup();
-    render(<App />);
+    renderApp();
 
     await user.click(screen.getByRole("button", { name: /^einstellungen$/i }));
     await user.click(screen.getByRole("menuitem", { name: /aktualisieren/i }));
@@ -624,10 +696,10 @@ describe("Trapstand app", () => {
 
   it("shows Druckansicht, exports selected day as CSV and soft-deletes a Runde", async () => {
     const user = userEvent.setup();
-    render(<App />);
+    renderApp();
 
     await user.click(screen.getByRole("button", { name: /neue runde/i }));
-    await user.type(screen.getByLabelText(/schie(?:ß|ss)leiter/i), "Leiter");
+    await user.selectOptions(screen.getByLabelText(/^schie(?:ß|ss)aufsicht/i), AUFSICHT);
     await user.clear(screen.getByLabelText(/name schuetze 1/i));
     await user.type(screen.getByLabelText(/name schuetze 1/i), "Bernd");
     await startRunde(user);
@@ -663,7 +735,7 @@ describe("Trapstand app", () => {
 
   it("soft-deleted Runde appears in Papierkorb and can be restored", async () => {
     const user = userEvent.setup();
-    render(<App />);
+    renderApp();
 
     await createBerndRunde(user);
     expect(screen.getByText(/bernd/i)).toBeInTheDocument();
@@ -685,7 +757,7 @@ describe("Trapstand app", () => {
 
   it("restoring a Runde returns it to the list", async () => {
     const user = userEvent.setup();
-    render(<App />);
+    renderApp();
 
     await createBerndRunde(user);
     const row = screen.getByRole("listitem");
@@ -704,7 +776,7 @@ describe("Trapstand app", () => {
 
   it("permanent delete requires typed confirmation and removes the Runde", async () => {
     const user = userEvent.setup();
-    render(<App />);
+    renderApp();
 
     await createBerndRunde(user);
     const row = screen.getByRole("listitem");
@@ -730,7 +802,7 @@ describe("Trapstand app", () => {
 
   it("canceling permanent delete keeps the Runde in Papierkorb", async () => {
     const user = userEvent.setup();
-    render(<App />);
+    renderApp();
 
     await createBerndRunde(user);
     const row = screen.getByRole("listitem");
@@ -756,7 +828,7 @@ describe("Trapstand app", () => {
 
   it("locks adding Schuetzen after the first Rundeneintrag but still allows removing them", async () => {
     const user = userEvent.setup();
-    render(<App />);
+    renderApp();
 
     await user.click(screen.getByRole("button", { name: /neue runde/i }));
     await user.clear(screen.getByLabelText(/name schuetze 1/i));
@@ -776,7 +848,7 @@ describe("Trapstand app", () => {
 
   it("locks and unlocks a finished Runde so Ergebnisse cannot be changed", async () => {
     const user = userEvent.setup();
-    render(<App />);
+    renderApp();
 
     await user.click(screen.getByRole("button", { name: /neue runde/i }));
     await user.clear(screen.getByLabelText(/name schuetze 1/i));
@@ -796,7 +868,7 @@ describe("Trapstand app", () => {
 
     await user.click(screen.getByRole("button", { name: /anna/i }));
     expect(screen.getByLabelText(/rundenzeit/i)).toBeDisabled();
-    expect(screen.getByLabelText(/schie(?:ß|ss)leiter/i)).toBeDisabled();
+    expect(screen.getByLabelText(/^schie(?:ß|ss)aufsicht/i)).toBeDisabled();
     expect(screen.getByLabelText(/name schuetze 1/i)).toBeDisabled();
     expect(screen.getByRole("checkbox", { name: /anna ist gast/i })).toBeDisabled();
     expect(screen.getByRole("checkbox", { name: /anna hat bezahlt/i })).toBeDisabled();
@@ -810,7 +882,7 @@ describe("Trapstand app", () => {
     await user.click(screen.getByRole("button", { name: /runde entsperren/i }));
     expect(screen.queryByText(/runde gesperrt/i)).not.toBeInTheDocument();
     expect(screen.getByLabelText(/rundenzeit/i)).not.toBeDisabled();
-    expect(screen.getByLabelText(/schie(?:ß|ss)leiter/i)).not.toBeDisabled();
+    expect(screen.getByLabelText(/^schie(?:ß|ss)aufsicht/i)).not.toBeDisabled();
     expect(screen.getByLabelText(/name schuetze 1/i)).not.toBeDisabled();
     expect(screen.getByRole("checkbox", { name: /anna ist gast/i })).not.toBeDisabled();
     expect(screen.getByRole("checkbox", { name: /anna hat bezahlt/i })).not.toBeDisabled();
@@ -821,7 +893,7 @@ describe("Trapstand app", () => {
   it("shows five Tauben at a time with navigation on phone width", async () => {
     Object.defineProperty(window, "innerWidth", { configurable: true, value: 390 });
     const user = userEvent.setup();
-    render(<App />);
+    renderApp();
 
     await user.click(screen.getByRole("button", { name: /neue runde/i }));
     await startRunde(user);
@@ -843,7 +915,7 @@ describe("Trapstand app", () => {
 
   it("switches Druckansicht between Einzelergebnisse and Zusammenfassung", async () => {
     const user = userEvent.setup();
-    render(<App />);
+    renderApp();
 
     await user.click(screen.getByRole("button", { name: /neue runde/i }));
     await user.clear(screen.getByLabelText(/name schuetze 1/i));
@@ -897,7 +969,7 @@ describe("Trapstand app", () => {
       })
     );
 
-    render(<App />);
+    renderApp();
 
     expect(screen.getByLabelText(/tag/i)).toHaveValue("2026-05-31");
     expect(screen.getByText(/heute schuetze/i)).toBeInTheDocument();
@@ -953,7 +1025,7 @@ describe("Trapstand app", () => {
       })
     );
 
-    render(<App />);
+    renderApp();
 
     await user.click(screen.getByRole("button", { name: /tag ausdrucken/i }));
 
@@ -994,7 +1066,7 @@ describe("Trapstand app", () => {
       schuetzenNamen: ["Bernd"]
     });
     localStorage.setItem("trapstand:datenbestand", JSON.stringify({ runden: [first, second, otherDay] }));
-    render(<App />);
+    renderApp();
 
     await user.click(screen.getByRole("button", { name: /^bezahlen$/i }));
 
@@ -1027,7 +1099,7 @@ describe("Trapstand app", () => {
     Object.defineProperty(navigator, "share", { configurable: true, value: share });
     Object.defineProperty(navigator, "canShare", { configurable: true, value: canShare });
 
-    render(<App />);
+    renderApp();
 
     await user.click(screen.getByRole("button", { name: /^einstellungen$/i }));
     await user.click(screen.getByRole("menuitem", { name: /^backup$/i }));
@@ -1064,7 +1136,7 @@ describe("Trapstand app", () => {
         ]
       })
     );
-    render(<App />);
+    renderApp();
 
     await user.click(screen.getByRole("button", { name: /tag ausdrucken/i }));
     await user.click(screen.getByRole("button", { name: /^csv$/i }));
@@ -1084,7 +1156,7 @@ describe("Trapstand app", () => {
 
   it("removes status messages after a few seconds", async () => {
     vi.useFakeTimers();
-    render(<App />);
+    renderApp();
 
     fireEvent.click(screen.getByRole("button", { name: /^einstellungen$/i }));
     fireEvent.click(screen.getByRole("menuitem", { name: /^backup$/i }));
@@ -1107,13 +1179,13 @@ describe("RundenEditor kostenlos", () => {
   });
 
   it("shows Kostenlos checkbox", () => {
-    render(<App />);
+    renderApp();
     fireEvent.click(screen.getByRole("button", { name: /neue runde/i }));
     expect(screen.getByRole("checkbox", { name: /ist kostenlos/i })).toBeInTheDocument();
   });
 
   it("unchecks Bezahlt when Kostenlos is checked", () => {
-    render(<App />);
+    renderApp();
     fireEvent.click(screen.getByRole("button", { name: /neue runde/i }));
 
     const nameInput = screen.getByLabelText(/name schuetze 1/i);
@@ -1138,17 +1210,28 @@ describe("Schiessleiter freirunde", () => {
   });
 
   it("marks schiessleiter as kostenlos when added as shooter", () => {
-    render(<App />);
+    renderApp(["Leo Lustig"]);
     fireEvent.click(screen.getByRole("button", { name: /neue runde/i }));
 
-    const schiessleiterInput = screen.getByLabelText(/schie(?:ß|ss)leiter/i);
-    fireEvent.change(schiessleiterInput, { target: { value: "Leo" } });
+    const schiessleiterInput = screen.getByLabelText(/^schie(?:ß|ss)aufsicht/i);
+    fireEvent.change(schiessleiterInput, { target: { value: "Leo Lustig" } });
 
     const shooterInput = screen.getByLabelText(/name schuetze 1/i);
-    fireEvent.change(shooterInput, { target: { value: "Leo" } });
+    fireEvent.change(shooterInput, { target: { value: "Leo Lustig" } });
 
-    const kostenlosCheckbox = screen.getByRole("checkbox", { name: /leo ist kostenlos/i });
+    const kostenlosCheckbox = screen.getByRole("checkbox", { name: /leo lustig ist kostenlos/i });
     expect(kostenlosCheckbox).toBeChecked();
+  });
+
+  it("marks shooter as kostenlos when the Schiessleiter is selected after the shooter", () => {
+    renderApp(["Leo Lustig"]);
+    fireEvent.click(screen.getByRole("button", { name: /neue runde/i }));
+
+    fireEvent.change(screen.getByLabelText(/name schuetze 1/i), { target: { value: "Leo Lustig" } });
+    expect(screen.getByRole("checkbox", { name: /leo lustig ist kostenlos/i })).not.toBeChecked();
+
+    fireEvent.change(screen.getByLabelText(/^schie(?:ß|ss)aufsicht/i), { target: { value: "Leo Lustig" } });
+    expect(screen.getByRole("checkbox", { name: /leo lustig ist kostenlos/i })).toBeChecked();
   });
 });
 
@@ -1176,7 +1259,7 @@ describe("RundenListe kostenlos", () => {
     };
     store.save(runde);
 
-    render(<App />);
+    renderApp();
     expect(screen.getByText(/0 unbezahlt/i)).toBeInTheDocument();
   });
 });
@@ -1205,7 +1288,7 @@ describe("DayPaymentDialog kostenlos", () => {
     };
     store.save(runde);
 
-    render(<App />);
+    renderApp();
     fireEvent.click(screen.getByRole("button", { name: /bezahlen/i }));
 
     const berndRow = screen.getByRole("checkbox", { name: /bernd bezahlt/i }).closest("label")!;
@@ -1239,7 +1322,7 @@ describe("Druckansicht kostenlos und datum", () => {
     };
     store.save(runde);
 
-    render(<App />);
+    renderApp();
     fireEvent.click(screen.getByRole("button", { name: /bernd/i }));
     fireEvent.click(screen.getByRole("button", { name: /druckansicht/i }));
 

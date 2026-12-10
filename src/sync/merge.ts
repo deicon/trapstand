@@ -1,4 +1,4 @@
-import type { Datenbestand, GespeicherterSchuetze, Runde } from "../domain/model";
+import type { Datenbestand, GespeicherterSchuetze, Runde, SchiessaufsichtEintrag } from "../domain/model";
 
 export function mergeDatenbestand(local: Datenbestand, cloud: Datenbestand | null): Datenbestand {
   if (!cloud) {
@@ -8,6 +8,7 @@ export function mergeDatenbestand(local: Datenbestand, cloud: Datenbestand | nul
   return {
     runden: mergeRunden(local.runden, cloud.runden),
     schuetzen: mergeSchuetzen(local.schuetzen ?? [], cloud.schuetzen ?? []),
+    schiessaufsicht: mergeSchiessaufsicht(local.schiessaufsicht ?? [], cloud.schiessaufsicht ?? []),
     preise: local.preise ?? cloud.preise,
     zuletztBearbeitet: newestDefined(local.zuletztBearbeitet, cloud.zuletztBearbeitet)
   };
@@ -50,6 +51,19 @@ function mergeSchuetzen(local: GespeicherterSchuetze[], cloud: GespeicherterSchu
   }
 
   return Array.from(byName.values()).sort((a, b) => b.zuletztVerwendet.localeCompare(a.zuletztVerwendet) || a.name.localeCompare(b.name));
+}
+
+function mergeSchiessaufsicht(local: SchiessaufsichtEintrag[], cloud: SchiessaufsichtEintrag[]): SchiessaufsichtEintrag[] {
+  const bySchuetze = new Map<string, SchiessaufsichtEintrag>();
+
+  for (const eintrag of [...cloud, ...local]) {
+    const existing = bySchuetze.get(eintrag.schuetzeId);
+    if (!existing || eintrag.geaendert.localeCompare(existing.geaendert) >= 0) {
+      bySchuetze.set(eintrag.schuetzeId, eintrag);
+    }
+  }
+
+  return Array.from(bySchuetze.values());
 }
 
 function newestDefined(local: string | undefined, cloud: string | undefined): string | undefined {
