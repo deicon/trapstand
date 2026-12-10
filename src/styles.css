@@ -1001,20 +1001,43 @@ th:first-child {
     margin: 0 0 3mm;
   }
 
+  /* Tabelle muss auch im Hochformat (A4, ca. 194 mm Nutzbreite) passen:
+     Spaltenbreite nach Inhalt statt fest, Zwischenstaende nur als Nummer. */
   .print-view table {
     font-size: 7px;
     min-width: 0;
-    table-layout: fixed;
+    table-layout: auto;
     width: 100%;
   }
 
   .print-view th,
   .print-view td {
-    padding: 1.2mm 0.8mm;
+    padding: 1.2mm 0.6mm;
+    white-space: nowrap;
   }
 
-  .print-view th:first-child {
-    width: 24mm;
+  .print-view tbody th {
+    white-space: normal;
+  }
+
+  .print-round {
+    break-inside: auto;
+  }
+
+  .print-round-title {
+    break-after: avoid;
+    font-weight: 700;
+    white-space: normal;
+  }
+
+  .print-round table,
+  .print-signature {
+    break-inside: avoid;
+  }
+
+  .print-signature {
+    font-size: 11px;
+    margin-top: 8mm;
   }
 
   .summary-table {
