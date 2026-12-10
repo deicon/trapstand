@@ -1,4 +1,4 @@
-import type { Datenbestand, GespeicherterSchuetze, Runde, RundenPreise } from "../domain/model";
+import type { Datenbestand, GespeicherterSchuetze, Runde, RundenPreise, SchiessaufsichtEintrag } from "../domain/model";
 import { DEFAULT_PREISE, isVollstaendigeRunde } from "../domain/runden";
 import { markPending } from "../sync/pending";
 
@@ -23,6 +23,27 @@ export class LocalDatenbestand {
 
   listSchuetzen(): GespeicherterSchuetze[] {
     return sortSchuetzen(this.read().schuetzen ?? []);
+  }
+
+  // Aktive Schiessaufsichten, aufgeloest auf die referenzierten Schuetzen
+  // (alphabetisch). Eintraege, deren Schuetze geloescht wurde, entfallen.
+  listSchiessaufsicht(): GespeicherterSchuetze[] {
+    const datenbestand = this.read();
+    const schuetzenById = new Map((datenbestand.schuetzen ?? []).map((schuetze) => [schuetze.id, schuetze]));
+    return (datenbestand.schiessaufsicht ?? [])
+      .filter((eintrag) => eintrag.aktiv)
+      .map((eintrag) => schuetzenById.get(eintrag.schuetzeId))
+      .filter((schuetze): schuetze is GespeicherterSchuetze => schuetze !== undefined)
+      .sort((a, b) => a.name.localeCompare(b.name));
+  }
+
+  setSchiessaufsicht(schuetzeId: string, aktiv: boolean): void {
+    const datenbestand = this.read();
+    const eintrag: SchiessaufsichtEintrag = { schuetzeId, aktiv, geaendert: toLocalIsoString(new Date()) };
+    this.write({
+      ...datenbestand,
+      schiessaufsicht: [...(datenbestand.schiessaufsicht ?? []).filter((entry) => entry.schuetzeId !== schuetzeId), eintrag]
+    });
   }
 
   listRecentSchuetzen(limit = 20): GespeicherterSchuetze[] {
@@ -204,6 +225,7 @@ export class LocalDatenbestand {
       return {
         runden,
         schuetzen,
+        schiessaufsicht: normalizeSchiessaufsicht(parsed.schiessaufsicht),
         preise: normalizePreise(parsed.preise)
       };
     } catch {
@@ -262,6 +284,20 @@ function isPreise(value: unknown): value is RundenPreise {
     typeof (value as RundenPreise).mitgliedCent === "number" &&
     typeof (value as RundenPreise).gastCent === "number"
   );
+}
+
+function isSchiessaufsichtEintrag(value: unknown): value is SchiessaufsichtEintrag {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    typeof (value as SchiessaufsichtEintrag).schuetzeId === "string" &&
+    typeof (value as SchiessaufsichtEintrag).aktiv === "boolean" &&
+    typeof (value as SchiessaufsichtEintrag).geaendert === "string"
+  );
+}
+
+function normalizeSchiessaufsicht(value: unknown): SchiessaufsichtEintrag[] {
+  return Array.isArray(value) ? value.filter(isSchiessaufsichtEintrag) : [];
 }
 
 function shouldSyncSchuetzen(runde: Runde): boolean {

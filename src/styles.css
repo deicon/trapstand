@@ -16,7 +16,8 @@ body {
 }
 
 button,
-input {
+input,
+select {
   font: inherit;
 }
 
@@ -41,11 +42,17 @@ button:disabled {
   color: #35423b;
 }
 
-input {
+input,
+select {
   border: 1px solid #9aa39f;
   border-radius: 6px;
   min-height: 42px;
   padding: 0.5rem 0.6rem;
+}
+
+select {
+  background: #ffffff;
+  color: #17221d;
 }
 
 .app-shell {
@@ -1070,4 +1077,11 @@ th:first-child {
   padding: 0.5rem;
   text-align: center;
   word-break: break-all;
+}
+
+.field-hint {
+  display: block;
+  margin-top: 4px;
+  font-size: 0.85rem;
+  color: #5b625e;
 }

@@ -66,6 +66,7 @@ function parseDatenbestand(json: string): Datenbestand {
   return {
     runden: parsed.runden ?? [],
     ...(parsed.schuetzen ? { schuetzen: parsed.schuetzen } : {}),
+    ...(parsed.schiessaufsicht ? { schiessaufsicht: parsed.schiessaufsicht } : {}),
     ...(parsed.preise ? { preise: parsed.preise } : {})
   };
 }

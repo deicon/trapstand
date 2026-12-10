@@ -21,6 +21,15 @@ export interface GespeicherterSchuetze {
   zuletztVerwendet: string;
 }
 
+// Eintrag der Schiessaufsicht-Liste. Verweist per schuetzeId auf einen
+// gespeicherten Schuetzen. Entfernen setzt aktiv=false (statt zu loeschen),
+// damit der Cloud-Sync die Aenderung per "neuester Zeitstempel gewinnt" mergen kann.
+export interface SchiessaufsichtEintrag {
+  schuetzeId: string;
+  aktiv: boolean;
+  geaendert: string;
+}
+
 export interface RundenPreise {
   mitgliedCent: number;
   gastCent: number;
@@ -41,6 +50,7 @@ export interface Runde {
 export interface Datenbestand {
   runden: Runde[];
   schuetzen?: GespeicherterSchuetze[];
+  schiessaufsicht?: SchiessaufsichtEintrag[];
   preise?: RundenPreise;
   zuletztBearbeitet?: string;
 }

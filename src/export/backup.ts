@@ -1,4 +1,4 @@
-import type { Datenbestand, GespeicherterSchuetze, Runde, RundenPreise, Schuetze, Taube, Taubenstatus } from "../domain/model";
+import type { Datenbestand, GespeicherterSchuetze, Runde, RundenPreise, SchiessaufsichtEintrag, Schuetze, Taube, Taubenstatus } from "../domain/model";
 
 const backupVersion = 1;
 
@@ -27,6 +27,7 @@ export function importBackupJson(json: string): Datenbestand {
         }))
       })),
       ...(parsed.schuetzen ? { schuetzen: parsed.schuetzen } : {}),
+      ...(parsed.schiessaufsicht ? { schiessaufsicht: parsed.schiessaufsicht } : {}),
       ...(parsed.preise ? { preise: parsed.preise } : {})
     };
   } catch {
@@ -41,6 +42,7 @@ function isDatenbestandBackup(value: unknown): value is BackupDatenbestand {
   return (
     (value.preise === undefined || isPreise(value.preise)) &&
     (value.schuetzen === undefined || (Array.isArray(value.schuetzen) && value.schuetzen.every(isGespeicherterSchuetze))) &&
+    (value.schiessaufsicht === undefined || (Array.isArray(value.schiessaufsicht) && value.schiessaufsicht.every(isSchiessaufsichtEintrag))) &&
     value.runden.every(isBackupRunde)
   );
 }
@@ -87,6 +89,15 @@ function isGespeicherterSchuetze(value: unknown): value is GespeicherterSchuetze
     typeof value.name === "string" &&
     typeof value.gaststatus === "boolean" &&
     typeof value.zuletztVerwendet === "string"
+  );
+}
+
+function isSchiessaufsichtEintrag(value: unknown): value is SchiessaufsichtEintrag {
+  return (
+    isRecord(value) &&
+    typeof value.schuetzeId === "string" &&
+    typeof value.aktiv === "boolean" &&
+    typeof value.geaendert === "string"
   );
 }
 

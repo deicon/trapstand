@@ -59,3 +59,27 @@ function runde(id: string, rundenzeit: string, zuletztBearbeitet: string, schies
     }]
   };
 }
+
+describe("mergeDatenbestand schiessaufsicht", () => {
+  it("keeps the newest change per Schuetze, including removals", () => {
+    const local = {
+      runden: [],
+      schiessaufsicht: [
+        { schuetzeId: "a", aktiv: false, geaendert: "2026-12-10T10:00:00+01:00" },
+        { schuetzeId: "b", aktiv: true, geaendert: "2026-12-01T10:00:00+01:00" }
+      ]
+    };
+    const cloud = {
+      runden: [],
+      schiessaufsicht: [
+        { schuetzeId: "a", aktiv: true, geaendert: "2026-12-01T10:00:00+01:00" },
+        { schuetzeId: "b", aktiv: false, geaendert: "2026-12-09T10:00:00+01:00" },
+        { schuetzeId: "c", aktiv: true, geaendert: "2026-12-05T10:00:00+01:00" }
+      ]
+    };
+
+    const merged = mergeDatenbestand(local, cloud).schiessaufsicht ?? [];
+    const aktiv = Object.fromEntries(merged.map((eintrag) => [eintrag.schuetzeId, eintrag.aktiv]));
+    expect(aktiv).toEqual({ a: false, b: false, c: true });
+  });
+});
