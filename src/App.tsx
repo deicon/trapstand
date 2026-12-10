@@ -2315,7 +2315,7 @@ function PrintView({ runden, subtitle, onBack, onExportCsv }: { runden: Runde[];
             const rundengeld = getRundengeld(runde);
             return (
               <>
-          <p>{formatRundenzeitDeutsch(runde.rundenzeit)} · Schießleiter: {runde.schiessleiter}</p>
+          <p className="print-round-title">{formatRundenzeitDeutsch(runde.rundenzeit)} · Schießleiter: {runde.schiessleiter}</p>
           {mode === "einzelergebnisse" ? <PrintEinzelergebnisse runde={runde} /> : <PrintZusammenfassung runde={runde} />}
           <p className="print-money">
             Rundengeld: Mitglieder {formatMoney(rundengeld.mitgliederCent)} · Gäste {formatMoney(rundengeld.gaesteCent)} · Gesamt {formatMoney(rundengeld.gesamtCent)}
@@ -2346,12 +2346,15 @@ function PrintEinzelergebnisse({ runde }: { runde: Runde }) {
     <table>
       <thead>
         <tr>
-          <th>Schuetze</th>
-          {Array.from({ length: 25 }, (_, index) => <th key={index}>Zwischenstand {index + 1}</th>)}
-          <th>Gast</th>
-          <th>Ergebnis</th>
-          <th>Kostenlos</th>
-          <th>Bezahlt</th>
+          <th rowSpan={2}>Schuetze</th>
+          <th colSpan={25}>Zwischenstand</th>
+          <th rowSpan={2}>Gast</th>
+          <th rowSpan={2}>Ergebnis</th>
+          <th rowSpan={2}>Kostenlos</th>
+          <th rowSpan={2}>Bezahlt</th>
+        </tr>
+        <tr>
+          {Array.from({ length: 25 }, (_, index) => <th key={index} aria-label={`Zwischenstand ${index + 1}`}>{index + 1}</th>)}
         </tr>
       </thead>
       <tbody>

@@ -710,7 +710,7 @@ describe("Trapstand app", () => {
     await user.click(screen.getByRole("button", { name: /druckansicht/i }));
     expect(screen.getByRole("heading", { name: /druckansicht/i })).toBeInTheDocument();
     expect(screen.getByText(/bernd/i)).toBeInTheDocument();
-    expect(screen.getByText(/^zwischenstand 1$/i)).toBeInTheDocument();
+    expect(screen.getByRole("columnheader", { name: /^zwischenstand 1$/i })).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: /zurueck/i }));
 
     await user.click(screen.getByRole("button", { name: /zurueck zur liste/i }));
@@ -927,18 +927,18 @@ describe("Trapstand app", () => {
     await user.click(screen.getByRole("button", { name: /runde beenden/i }));
 
     await user.click(screen.getByRole("button", { name: /druckansicht/i }));
-    expect(screen.getByText(/^zwischenstand 1$/i)).toBeInTheDocument();
+    expect(screen.getByRole("columnheader", { name: /^zwischenstand 1$/i })).toBeInTheDocument();
     expect(screen.getByText(/ort, datum und unterschrift der standaufsicht/i)).toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: /zusammenfassung/i }));
 
-    expect(screen.queryByText(/^zwischenstand 1$/i)).not.toBeInTheDocument();
+    expect(screen.queryByRole("columnheader", { name: /^zwischenstand 1$/i })).not.toBeInTheDocument();
     expect(screen.getByRole("columnheader", { name: /^gast$/i })).toBeInTheDocument();
     expect(screen.getByRole("columnheader", { name: /^ergebnis$/i })).toBeInTheDocument();
     expect(screen.getByRole("columnheader", { name: /^bezahlt$/i })).toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: /einzelergebnisse/i }));
-    expect(screen.getByText(/^zwischenstand 1$/i)).toBeInTheDocument();
+    expect(screen.getByRole("columnheader", { name: /^zwischenstand 1$/i })).toBeInTheDocument();
   });
 
   it("filters Runden by day, defaults to today and can show all days newest first", async () => {
