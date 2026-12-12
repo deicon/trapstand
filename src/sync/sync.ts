@@ -1,6 +1,6 @@
 import { decryptBackup, encryptBackup, type EncryptedBackup } from "./crypto";
 import { exportBackupJson, importBackupJson } from "../export/backup";
-import { clearPending, isPending } from "./pending";
+import { clearPending, getPendingMarker, isPending } from "./pending";
 import { clearConsecutiveErrors, hasReachedMaxErrors, isBackoffActive, recordError } from "./retry";
 import { loadSyncSettings, type SyncSettings } from "./settings";
 import { mergeDatenbestand } from "./merge";
@@ -17,6 +17,7 @@ export async function syncNow(backupJson: string): Promise<Datenbestand> {
     throw new Error("Passwort nicht gespeichert.");
   }
 
+  const pendingMarker = getPendingMarker();
   const cloudBackup = await fetchRemoteBackup(settings);
   const localBackup = parseDatenbestand(backupJson);
   const mergedBackup = mergeDatenbestand(localBackup, cloudBackup);
@@ -33,7 +34,7 @@ export async function syncNow(backupJson: string): Promise<Datenbestand> {
   if (!response.ok) {
     throw new Error(`Sync fehlgeschlagen: ${response.status}`);
   }
-  clearPending();
+  clearPending(pendingMarker);
   clearConsecutiveErrors();
   return mergedBackup;
 }

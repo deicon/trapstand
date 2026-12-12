@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import type { GespeicherterSchuetze, Runde, RundenPreise, Schuetze, Taubenstatus } from "./domain/model";
+import type { Datenbestand, GespeicherterSchuetze, Runde, RundenPreise, Schuetze, Taubenstatus } from "./domain/model";
 import {
   addSchuetze,
   createEntwurf,
@@ -22,6 +22,7 @@ import { exportBackupJson, importBackupJson } from "./export/backup";
 import { exportRundenCsv } from "./export/csv";
 import { refreshPwa } from "./pwa/refresh";
 import { CloudSyncDialog } from "./sync/CloudSyncDialog";
+import { mergeDatenbestand } from "./sync/merge";
 import { loadSyncSettings } from "./sync/settings";
 import { publishLiveRound, restoreFromCloud, syncNow, triggerSyncIfNeeded } from "./sync/sync";
 import { LocalDatenbestand } from "./storage/datenbestand";
@@ -93,8 +94,7 @@ export function App() {
     const run = async () => {
       const synced = await triggerSyncIfNeeded(JSON.stringify(store.export()));
       if (synced) {
-        store.replaceSynced(synced);
-        refreshRunden();
+        applySyncResult(synced);
       }
     };
 
@@ -260,20 +260,31 @@ export function App() {
     }
   }
 
-  function markShooterPaidForDay(day: string, name: string, paid: boolean) {
-    const nextRunden = runden.map((runde) => {
-      if (dayKey(runde) !== day) {
-        return runde;
-      }
+  // Das Sync-Ergebnis beruht auf dem Stand beim Start des Syncs. Waehrend der
+  // Sync lief, kann am Tablet weitergearbeitet worden sein (Bezahlt-Haken,
+  // Schuetze entfernt ...). Deshalb nicht ueberschreiben, sondern mit dem
+  // aktuellen lokalen Stand zusammenfuehren: je Runde gewinnt die neuere Version.
+  function applySyncResult(synced: Datenbestand) {
+    store.replaceSynced(mergeDatenbestand(store.export(), synced));
+    refreshRunden();
+  }
 
-      return {
+  function markShooterPaidForDay(day: string, name: string, paid: boolean) {
+    // Nur Runden speichern, die sich wirklich aendern. Jedes Speichern setzt einen
+    // neuen Zeitstempel, und beim Sync gewinnt die neuere Runde. Unveraenderte
+    // Runden neu zu speichern wuerde Aenderungen anderer Tablets verdraengen.
+    for (const runde of runden) {
+      if (dayKey(runde) !== day) {
+        continue;
+      }
+      const betroffen = runde.rotte.some((schuetze) => schuetze.name.trim() === name && schuetze.zahlungsstatus !== paid);
+      if (!betroffen) {
+        continue;
+      }
+      store.save({
         ...runde,
         rotte: runde.rotte.map((schuetze) => (schuetze.name.trim() === name ? { ...schuetze, zahlungsstatus: paid } : schuetze))
-      };
-    });
-
-    for (const runde of nextRunden) {
-      store.save(runde);
+      });
     }
     refreshRunden();
   }
@@ -539,8 +550,7 @@ export function App() {
               }}
               onSyncNow={() => {
                 void syncNow(JSON.stringify(store.export())).then((synced) => {
-                  store.replaceSynced(synced);
-                  refreshRunden();
+                  applySyncResult(synced);
                   setMessage("Cloud-Sync abgeschlossen.");
                 }).catch((error) => {
                   setMessage(error instanceof Error ? error.message : "Cloud-Sync fehlgeschlagen.");
